@@ -6,6 +6,7 @@ import {
   Clock,
   Edit3,
   Plus,
+  RefreshCw,
   Search,
   Trash2,
   X,
@@ -42,9 +43,28 @@ export function DashboardPage() {
 
   // Filters
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [language, setLanguage] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(search);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  const hasActiveFilters = Boolean(search || language || dateFrom || dateTo);
+
+  const clearFilters = () => {
+    setPage(1);
+    setSearch("");
+    setDebouncedSearch("");
+    setLanguage("");
+    setDateFrom("");
+    setDateTo("");
+  };
 
   // Selected detail / inline edit
   const [selected, setSelected] = useState<Transcription | null>(null);
@@ -70,7 +90,7 @@ export function DashboardPage() {
       const res = await listTranscriptions({
         page,
         page_size: 8,
-        search: search || undefined,
+        search: debouncedSearch || undefined,
         language: language || undefined,
         date_from: dateFrom ? new Date(dateFrom).toISOString() : undefined,
         date_to: dateTo
@@ -89,11 +109,11 @@ export function DashboardPage() {
     } finally {
       setLoading(false);
     }
-  }, [dateFrom, dateTo, language, page, search, selected]);
+  }, [dateFrom, dateTo, debouncedSearch, language, page, selected]);
 
   useEffect(() => {
     void loadItems();
-  }, [page, search, language, dateFrom, dateTo]);
+  }, [page, debouncedSearch, language, dateFrom, dateTo]);
 
   const openDetail = (item: Transcription) => {
     setSelected(item);
@@ -171,14 +191,36 @@ export function DashboardPage() {
               {total} {total === 1 ? "recording" : "recordings"} stored
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => setShowCreate(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-indigo-500"
-          >
-            <Plus className="h-4 w-4" />
-            Add Transcript
-          </button>
+          <div className="flex items-center gap-2">
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                <X className="h-3.5 w-3.5" />
+                Clear Filters
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => void loadItems()}
+              disabled={loading}
+              aria-label="Refresh history"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+              Refresh
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowCreate(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-indigo-500"
+            >
+              <Plus className="h-4 w-4" />
+              Add Transcript
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
