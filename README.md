@@ -48,7 +48,8 @@ The browser never receives `GEMINI_API_KEY`. All audio is streamed from the brow
    docker compose up --build
    ```
 3. Open **http://localhost:8080** in your browser.
-   - Backend OpenAPI docs: **http://localhost:8000/docs**
+   - Backend OpenAPI docs: **http://localhost:8001/docs** (mapped to `8001:8000` in `docker-compose.yml`)
+   - Health check: **http://localhost:8001/api/health**
 
 ---
 
@@ -150,3 +151,13 @@ Open **http://localhost:5173** (Vite proxies `/api` and `/ws` to `http://localho
 - **In-Memory Rate Limiter:** `SlidingWindowRateLimiter` stores per-IP counters in process memory (suitable for a single-instance deployment; use Redis for multi-worker horizontal scaling).
 - **Whisper Fallback Latency:** When `STT_PROVIDER=whisper`, `faster-whisper` buffers ~1.5 s audio windows on CPU rather than sub-second streaming, and requires installing `faster-whisper` + `numpy`.
 - **Render Free Tier Cold Starts:** Render's free web service spins down after 15 minutes of inactivity, so the first WebSocket or API request after idle may take ~30–50 seconds.
+
+---
+
+## Troubleshooting
+| Issue | Cause | Fix |
+| --- | --- | --- |
+| `Failed to fetch` on History tab | Missing or mismatched `CORS_ORIGINS` on Render | Set `CORS_ORIGINS` to your Vercel URL (no trailing slash); `*.vercel.app` HTTPS origins are also matched via regex |
+| `relation "transcriptions" does not exist` | Alembic migrations did not run before Uvicorn | Ensure Render Start Command is `alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT`; `lifespan` also creates missing tables as a fallback |
+| Transcription stops after 1 sentence | Single-turn `session.receive()` exit | `GeminiLiveSession.receive()` loops across `turn_complete` boundaries until **Stop & Save** is clicked |
+| Port `8000` already allocated locally | Another process listening on `8000` | `docker-compose.yml` maps backend to host port `8001` (`http://localhost:8001`) |
