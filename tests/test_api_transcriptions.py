@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -105,3 +106,56 @@ async def test_validation_and_not_found_errors(client):
         await client.put(f"/api/transcriptions/{missing_id}", json={"title": "X"})
     ).status_code == 404
     assert (await client.delete(f"/api/transcriptions/{missing_id}")).status_code == 404
+
+    # Invalid UUID and query/body validation
+    assert (await client.get("/api/transcriptions/not-a-uuid")).status_code == 422
+    assert (
+        await client.get("/api/transcriptions", params={"page": 0})
+    ).status_code == 422
+    assert (
+        await client.post(
+            "/api/transcriptions",
+            json={"title": "Neg duration", "text": "Hello", "duration_seconds": -1},
+        )
+    ).status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_partial_title_update_preserves_text_and_date_filter(client):
+    create_res = await client.post(
+        "/api/transcriptions",
+        json={
+            "title": "Initial Title",
+            "text": "मेरा status update",
+            "duration_seconds": 8.0,
+            "provider": "gemini",
+        },
+    )
+    assert create_res.status_code == 201
+    tx = create_res.json()
+
+    # Partial update of title only should keep text and detected languages intact
+    put_res = await client.put(
+        f"/api/transcriptions/{tx['id']}",
+        json={"title": "Renamed Title"},
+    )
+    assert put_res.status_code == 200
+    updated = put_res.json()
+    assert updated["title"] == "Renamed Title"
+    assert updated["text"] == "मेरा status update"
+    assert updated["languages"] == ["hi", "en"]
+
+    # Date filter: future window returns 0, current window returns 1
+    future_from = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+    empty_res = await client.get(
+        "/api/transcriptions", params={"date_from": future_from}
+    )
+    assert empty_res.status_code == 200
+    assert empty_res.json()["total"] == 0
+
+    past_from = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+    match_res = await client.get(
+        "/api/transcriptions", params={"date_from": past_from, "search": "Renamed"}
+    )
+    assert match_res.status_code == 200
+    assert match_res.json()["total"] == 1
