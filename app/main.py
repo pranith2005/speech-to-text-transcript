@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import inspect
 
 from app.api.routes import health, transcriptions, ws
 from app.core.config import get_settings
@@ -18,9 +19,12 @@ logging.basicConfig(
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Ensure SQLite tables exist on startup; PostgreSQL uses Alembic migrations."""
-    if settings.DATABASE_URL.startswith("sqlite"):
-        async with engine.begin() as conn:
+    """Ensure tables exist on startup if Alembic migrations have not run yet."""
+    async with engine.begin() as conn:
+        has_table = await conn.run_sync(
+            lambda sync_conn: inspect(sync_conn).has_table("transcriptions")
+        )
+        if not has_table:
             await conn.run_sync(Base.metadata.create_all)
     yield
     await engine.dispose()
