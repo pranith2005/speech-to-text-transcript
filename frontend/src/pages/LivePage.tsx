@@ -8,6 +8,7 @@ import {
   Square,
   Wifi,
   WifiOff,
+  X,
 } from "lucide-react";
 import { Transcription } from "../api/client";
 import { useAudioRecorder } from "../hooks/useAudioRecorder";
@@ -48,6 +49,15 @@ const STATUS_BADGE: Record<ConnectionStatus, { label: string; cls: string }> = {
   },
 };
 
+const ERROR_TITLES: Record<string, string> = {
+  quota_exceeded: "API Quota Reached",
+  rate_limited: "Too Many Connections",
+  auth_error: "API Key Error",
+  config_error: "Server Configuration Error",
+  ws_dropped: "Connection Interrupted",
+  session_timeout: "Session Limit Reached",
+};
+
 export function LivePage({
   onSaved,
   onViewHistory,
@@ -62,6 +72,7 @@ export function LivePage({
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [micError, setMicError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<Transcription | null>(null);
+  const [emptyNotice, setEmptyNotice] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const timerRef = useRef<number | null>(null);
@@ -85,6 +96,9 @@ export function LivePage({
       if (text) {
         setFinalText(text);
         setInterimText("");
+        setEmptyNotice(false);
+      } else {
+        setEmptyNotice(true);
       }
       if (langs.length > 0) {
         setLanguages(langs);
@@ -136,6 +150,7 @@ export function LivePage({
     setMicError(null);
     setSocketError(null);
     setSavedNotice(null);
+    setEmptyNotice(false);
     setFinalText("");
     setInterimText("");
     setLanguages([]);
@@ -268,9 +283,39 @@ export function LivePage({
         <div className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
           <div className="flex-1">
-            <p className="font-medium">Attention</p>
+            <p className="font-medium">
+              {micError
+                ? "Microphone Access Issue"
+                : ERROR_TITLES[socketError?.code || ""] || "Connection Error"}
+            </p>
             <p className="mt-0.5 text-xs opacity-90">{activeError}</p>
           </div>
+          <button
+            type="button"
+            aria-label="Dismiss error"
+            onClick={() => {
+              setMicError(null);
+              setSocketError(null);
+            }}
+            className="rounded-lg p-1 opacity-70 transition hover:bg-rose-200/50 hover:opacity-100 dark:hover:bg-rose-900/50"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Empty Transcript Notice */}
+      {emptyNotice && !activeError && !savedNotice && (
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+          <span>No speech was detected in that recording, so nothing was saved to history.</span>
+          <button
+            type="button"
+            aria-label="Dismiss notice"
+            onClick={() => setEmptyNotice(false)}
+            className="rounded-lg p-1 opacity-70 transition hover:bg-amber-200/50 hover:opacity-100 dark:hover:bg-amber-900/50"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
       )}
 
