@@ -117,3 +117,56 @@ async def test_gemini_live_quota_error_mapping():
     assert len(events) == 1
     assert events[0].error_code == "quota_exceeded"
     assert "quota" in events[0].error.lower()
+
+
+@pytest.mark.asyncio
+async def test_gemini_live_session_continues_across_multiple_turns():
+    turn1 = [
+        SimpleNamespace(
+            server_content=SimpleNamespace(
+                input_transcription=SimpleNamespace(text="First sentence."),
+                turn_complete=True,
+            )
+        )
+    ]
+    turn2 = [
+        SimpleNamespace(
+            server_content=SimpleNamespace(
+                input_transcription=SimpleNamespace(text="Second sentence."),
+                turn_complete=True,
+            )
+        )
+    ]
+    turns = [turn1, turn2]
+
+    def fake_receive():
+        items = turns.pop(0) if turns else []
+
+        async def _gen():
+            for item in items:
+                yield item
+
+        return _gen()
+
+    fake_session = MagicMock()
+    fake_session.send_realtime_input = AsyncMock()
+    fake_session.receive = fake_receive
+
+    fake_ctx = MagicMock()
+    fake_ctx.__aenter__ = AsyncMock(return_value=fake_session)
+    fake_ctx.__aexit__ = AsyncMock(return_value=None)
+
+    fake_client = MagicMock()
+    fake_client.aio.live.connect.return_value = fake_ctx
+
+    with patch("app.providers.gemini_live.genai.Client", return_value=fake_client):
+        session = GeminiLiveSession(
+            api_key="fake-valid-key",
+            model="gemini-3.1-flash-live-preview",
+        )
+        await session.start()
+        events = [ev async for ev in session.receive()]
+        await session.close()
+
+    texts = [ev.text for ev in events if ev.text]
+    assert texts == ["First sentence.", "Second sentence."]

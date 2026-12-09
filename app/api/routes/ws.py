@@ -93,6 +93,7 @@ async def websocket_transcribe(websocket: WebSocket) -> None:
 
     async def forward_provider_events() -> None:
         assert session is not None
+        need_turn_space = False
         async for event in session.receive():
             if event.error:
                 await websocket.send_json(
@@ -105,6 +106,14 @@ async def websocket_transcribe(websocket: WebSocket) -> None:
                 continue
 
             if event.text:
+                if (
+                    need_turn_space
+                    and transcript_parts
+                    and not transcript_parts[-1].endswith((" ", "\n"))
+                    and not event.text.startswith((" ", "\n", ".", ",", "?", "!", "।"))
+                ):
+                    transcript_parts.append(" ")
+                need_turn_space = False
                 transcript_parts.append(event.text)
                 full_text = "".join(transcript_parts).strip()
                 await websocket.send_json(
@@ -115,6 +124,8 @@ async def websocket_transcribe(websocket: WebSocket) -> None:
                         "languages": detect_languages(full_text),
                     }
                 )
+            elif event.is_final:
+                need_turn_space = True
 
     receiver_task = asyncio.create_task(forward_provider_events())
 

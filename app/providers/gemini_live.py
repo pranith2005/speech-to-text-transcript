@@ -58,6 +58,7 @@ class GeminiLiveSession(TranscriptionSession):
         self._ctx: Any = None
         self._session: Any = None
         self._closed = False
+        self._audio_ended = False
 
     async def start(self) -> None:
         config = types.LiveConnectConfig(
@@ -80,6 +81,7 @@ class GeminiLiveSession(TranscriptionSession):
     async def finish_audio(self) -> None:
         if self._session is None or self._closed:
             return
+        self._audio_ended = True
         try:
             await self._session.send_realtime_input(audio_stream_end=True)
         except Exception as exc:
@@ -89,24 +91,30 @@ class GeminiLiveSession(TranscriptionSession):
         if self._session is None:
             return
         try:
-            async for response in self._session.receive():
-                if self._closed:
+            while not self._closed:
+                received_any = False
+                async for response in self._session.receive():
+                    received_any = True
+                    if self._closed:
+                        break
+                    server_content = getattr(response, "server_content", None)
+                    if server_content is None:
+                        continue
+
+                    input_tx = getattr(server_content, "input_transcription", None)
+                    if input_tx and getattr(input_tx, "text", None):
+                        text = input_tx.text
+                        yield TranscriptEvent(
+                            text=text,
+                            is_final=False,
+                            languages=detect_languages(text),
+                        )
+
+                    if getattr(server_content, "turn_complete", False):
+                        yield TranscriptEvent(text="", is_final=True)
+
+                if self._closed or self._audio_ended or not received_any:
                     break
-                server_content = getattr(response, "server_content", None)
-                if server_content is None:
-                    continue
-
-                input_tx = getattr(server_content, "input_transcription", None)
-                if input_tx and getattr(input_tx, "text", None):
-                    text = input_tx.text
-                    yield TranscriptEvent(
-                        text=text,
-                        is_final=False,
-                        languages=detect_languages(text),
-                    )
-
-                if getattr(server_content, "turn_complete", False):
-                    yield TranscriptEvent(text="", is_final=True)
         except Exception as exc:
             if not self._closed:
                 code, message = _classify_gemini_error(exc)

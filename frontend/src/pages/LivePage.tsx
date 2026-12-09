@@ -65,6 +65,15 @@ export function LivePage({
   const [copied, setCopied] = useState(false);
 
   const timerRef = useRef<number | null>(null);
+  const transcriptBoxRef = useRef<HTMLDivElement | null>(null);
+
+  const displayText = finalText || interimText;
+
+  useEffect(() => {
+    if (transcriptBoxRef.current) {
+      transcriptBoxRef.current.scrollTop = transcriptBoxRef.current.scrollHeight;
+    }
+  }, [displayText]);
 
   const handleInterim = useCallback((text: string, langs: string[]) => {
     setInterimText(text);
@@ -157,7 +166,6 @@ export function LivePage({
     window.setTimeout(() => setCopied(false), 1500);
   };
 
-  const displayText = finalText || interimText;
   const activeError = micError || socketError?.message || null;
   const badge = STATUS_BADGE[status];
 
@@ -324,7 +332,10 @@ export function LivePage({
           </div>
         </div>
 
-        <div className="min-h-[220px] whitespace-pre-wrap rounded-xl border border-slate-100 bg-slate-50 p-4 text-base leading-relaxed text-slate-800 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100">
+        <div
+          ref={transcriptBoxRef}
+          className="max-h-[380px] min-h-[220px] overflow-y-auto whitespace-pre-wrap rounded-xl border border-slate-100 bg-slate-50 p-4 text-base leading-relaxed text-slate-800 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+        >
           {displayText ? (
             <span>
               {displayText}
